@@ -64,21 +64,22 @@ detect_virtualization() {
 
 
 # 先写临时文件再原子替换：curl -o 会直接截断目标，下载中断时半截文件会覆盖原文件
+# $3 可选：整次下载的超时秒数，缺省 SHORT_MAX_TIMEOUT；$4 传 quiet 时不打印结果，由调用方负责提示
 download_from_sources() {
-    local url="$1" target="$2"
+    local url="$1" target="$2" max_time="${3:-$SHORT_MAX_TIMEOUT}" mode="${4:-}"
     local tmp_dir tmp
     tmp_dir=$(mktemp -d "${target}.download.XXXXXX") || return 1
     tmp="$tmp_dir/file"
 
-    if curl -fsSL --connect-timeout $SHORT_CONNECT_TIMEOUT --max-time $SHORT_MAX_TIMEOUT "$url" -o "$tmp" 2>/dev/null && [ -s "$tmp" ] &&
+    if curl -fsSL --connect-timeout $SHORT_CONNECT_TIMEOUT --max-time "$max_time" "$url" -o "$tmp" 2>/dev/null && [ -s "$tmp" ] &&
        mv -fT -- "$tmp" "$target"; then
         rmdir "$tmp_dir"
-        echo -e "${GREEN}✓ 下载成功${NC}" >&2
+        [ "$mode" = "quiet" ] || echo -e "${GREEN}✓ 下载成功${NC}" >&2
         return 0
     fi
     rm -f -- "$tmp"
     rmdir "$tmp_dir"
-    echo -e "${RED}✗ 下载失败${NC}" >&2
+    [ "$mode" = "quiet" ] || echo -e "${RED}✗ 下载失败${NC}" >&2
     return 1
 }
 
@@ -239,7 +240,16 @@ install_realm() {
         echo -e "${BLUE}目标文件: realm-${ARCH}.tar.gz${NC}"
 
         local file_path="$(pwd)/realm.tar.gz"
-        if download_from_sources "$DOWNLOAD_URL" "$file_path"; then
+        # 直连优先，失败切换加速反代重试；发布包体积大，单独放宽下载超时
+        local realm_download_ok=false
+        if download_from_sources "$DOWNLOAD_URL" "$file_path" "$REALM_DOWNLOAD_TIMEOUT" quiet; then
+            realm_download_ok=true
+        else
+            echo -e "${YELLOW}直连 GitHub 下载失败，切换加速镜像重试...${NC}"
+            download_from_sources "${GITHUB_PROXY_PREFIX}${DOWNLOAD_URL}" "$file_path" "$REALM_DOWNLOAD_TIMEOUT" quiet && realm_download_ok=true
+        fi
+
+        if [ "$realm_download_ok" = true ]; then
             echo -e "${GREEN}✓ 下载成功: ${file_path}${NC}"
             download_file="$file_path"
         else

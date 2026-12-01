@@ -95,6 +95,11 @@ DEFAULT_SNI_DOMAIN="www.tesla.com"
 SHORT_CONNECT_TIMEOUT=5
 SHORT_MAX_TIMEOUT=7
 
+# GitHub 直连失败时使用的加速反代前缀（与完整 URL 拼接使用）
+GITHUB_PROXY_PREFIX="https://github.oneoro.de/"
+# realm 发布包体积较大，不适用 SHORT_MAX_TIMEOUT 的 7 秒短超时
+REALM_DOWNLOAD_TIMEOUT=120
+
 # 保留 config.json 中已有的 proxy 字段，规则未覆盖时继续沿用
 generate_network_config() {
     local config_file="/etc/realm/config.json"
